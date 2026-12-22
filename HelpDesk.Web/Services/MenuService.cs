@@ -77,7 +77,7 @@ public class MenuService : IMenuService
         var groupIds = await GetEffectiveDeskGroupIdsAsync(db, userId, ct).ConfigureAwait(false);
 
         var canAccessApp = await db.DeskApplicationGroups.AsNoTracking()
-            .AnyAsync(ag => ag.DeskApplicationId == appId && groupIds.Contains(ag.DeskGroupId), ct)
+            .AnyAsync(ag => ag.DeskApplicationId == appId && ag.DeskApplication.IsActive && groupIds.Contains(ag.DeskGroupId), ct)
             .ConfigureAwait(false);
 
         if (!canAccessApp)
@@ -114,7 +114,7 @@ public class MenuService : IMenuService
             var groupIds = await GetEffectiveDeskGroupIdsAsync(db, userId, ct).ConfigureAwait(false);
 
             var accessibleAppIds = await db.DeskApplicationGroups.AsNoTracking()
-                .Where(ag => ids.Contains(ag.DeskApplicationId) && groupIds.Contains(ag.DeskGroupId))
+                .Where(ag => ids.Contains(ag.DeskApplicationId) && ag.DeskApplication.IsActive && groupIds.Contains(ag.DeskGroupId))
                 .Select(ag => ag.DeskApplicationId)
                 .Distinct()
                 .ToListAsync(ct)
@@ -148,17 +148,24 @@ public class MenuService : IMenuService
             return true;
 
         await using var db = await _factory.CreateDbContextAsync(ct).ConfigureAwait(false);
-        var page = await db.Pages.AsNoTracking()
-            .Where(p => p.IsActive && p.Route == normalized)
-            .Select(p => new { p.Id, p.DeskApplicationId })
-            .FirstOrDefaultAsync(ct)
+        // Includes deactivated pages and applications: they must be refused, not treated as "not in the catalog".
+        var pages = await db.Pages.AsNoTracking()
+            .Where(p => p.Route == normalized)
+            .Select(p => new { p.DeskApplicationId, IsActive = p.IsActive && p.DeskApplication.IsActive })
+            .ToListAsync(ct)
             .ConfigureAwait(false);
 
-        if (page is null)
+        if (pages.Count == 0 || isAdmin)
             return true;
 
-        var allowed = await GetAccessiblePagesAsync(page.DeskApplicationId, userId, isAdmin, ct).ConfigureAwait(false);
-        return allowed.Exists(p => p.Id == page.Id);
+        var appIds = pages.Where(p => p.IsActive).Select(p => p.DeskApplicationId).Distinct().ToList();
+        if (appIds.Count == 0)
+            return false;
+
+        var groupIds = await GetEffectiveDeskGroupIdsAsync(db, userId, ct).ConfigureAwait(false);
+        return await db.DeskApplicationGroups.AsNoTracking()
+            .AnyAsync(ag => appIds.Contains(ag.DeskApplicationId) && groupIds.Contains(ag.DeskGroupId), ct)
+            .ConfigureAwait(false);
     }
 
     /// <summary>

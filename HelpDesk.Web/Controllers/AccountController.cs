@@ -304,6 +304,9 @@ public class AccountController : ControllerBase
 
         var sessionKind = User.FindFirst(AuthClaims.SessionKind)?.Value ?? AuthClaims.SessionForms;
         var claims = CookieAuthClaims.BuildForUser(user, sessionKind);
+        // A Windows session also carries its Windows account and group list; keep them in the renewed cookie.
+        claims.AddRange(User.Claims.Where(c =>
+            c.Type is AuthClaims.HelpdeskGroups or AuthClaims.PrimaryGroup or AuthClaims.WindowsName));
         await HttpContext.SignInAsync(
             CookieAuthenticationDefaults.AuthenticationScheme,
             new ClaimsPrincipal(new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme)),

@@ -11,6 +11,7 @@
 @inject IMenuRefreshNotifier MenuRefresh
 
 @inject IStatusBarService StatusBar
+@inject AdminSaver Saver
 
 @inject IJSRuntime JS
 
@@ -183,7 +184,7 @@
         if (entity is null)
             return;
         db.DeskApplicationGroups.Remove(entity);
-        if (!await db.TrySaveChangesAsync(JS))
+        if (!await Saver.TrySaveAsync(db))
             return;
         if (_editing && _origApplicationId == deskApplicationId && _origGroupId == deskGroupId)
         {
@@ -266,7 +267,7 @@
         }
 
         var wasEditing = _editing;
-        if (!await db.TrySaveChangesAsync(JS))
+        if (!await Saver.TrySaveAsync(db))
             return;
         _modalOpen = false;
         ResetForAdd();

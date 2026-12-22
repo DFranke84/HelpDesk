@@ -69,7 +69,9 @@ var booksCs = builder.Configuration.GetConnectionString("Books")
     ?? throw new InvalidOperationException("Connection string 'Books' is not configured.");
 builder.Services.AddHelpDeskBooks(booksCs);
 
-builder.Services.AddScoped<AuthenticationStateProvider, HelpDesk.Web.Services.ServerAuthenticationStateProvider>();
+builder.Services.AddScoped<AuthenticationStateProvider, CircuitAuthenticationStateProvider>();
+builder.Services.AddScoped<SessionChecker>();
+builder.Services.AddScoped<AdminSaver>();
 
 builder.Services.AddAuthentication(options =>
     {

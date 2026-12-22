@@ -1,9 +1,6 @@
 using System.Security.Claims;
-using HelpDesk.Models;
-using HelpDesk.Models.Data;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 
 namespace HelpDesk.Web.Services;
@@ -65,55 +62,27 @@ public static class CookieSessionGuard
     }
 
     /// <summary>
-    /// Reject the cookie when the session was logged out or the account was deleted / deactivated;
+    /// Reject the cookie when the session was logged out, the password changed, or the account was deleted / deactivated;
     /// refresh the role claim when the account's role changed.
     /// </summary>
     public static async Task OnValidatePrincipal(CookieValidatePrincipalContext context)
     {
         var principal = context.Principal;
-        var services = context.HttpContext.RequestServices;
-
-        var sessionId = principal?.FindFirst(AuthClaims.SessionId)?.Value;
-        if (principal is null
-            || string.IsNullOrEmpty(sessionId)
-            || services.GetRequiredService<SessionRevocationStore>().IsRevoked(sessionId)
-            || !int.TryParse(principal.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var userId))
+        if (principal is null || string.IsNullOrEmpty(principal.FindFirst(AuthClaims.SessionId)?.Value))
         {
             context.RejectPrincipal();
             return;
         }
 
-        var ct = context.HttpContext.RequestAborted;
-        var factory = services.GetRequiredService<IDbContextFactory<HelpDeskDbContext>>();
-        await using var db = await factory.CreateDbContextAsync(ct).ConfigureAwait(false);
-
-        var account = await db.Users.AsNoTracking()
-            .Where(u => u.Id == userId)
-            .Select(u => new { u.IsActive, u.Role })
-            .FirstOrDefaultAsync(ct)
-            .ConfigureAwait(false);
-
-        if (account is null || !account.IsActive)
+        var check = await context.HttpContext.RequestServices.GetRequiredService<SessionChecker>()
+            .CheckAsync(principal, context.HttpContext.RequestAborted).ConfigureAwait(false);
+        if (!check.IsValid)
         {
             context.RejectPrincipal();
             return;
         }
 
-        // Same rule as sign-in: highest of the account's own role and its Windows-mapped group rows.
-        var role = account.Role;
-        if (role != UserRole.Admin)
-        {
-            var groupIds = DeskGroupAccessResolver.GetWindowsMappedGroupUserIdsFromClaims(principal);
-            if (groupIds.Count > 0)
-            {
-                var adminViaGroup = await db.Users.AsNoTracking()
-                    .AnyAsync(u => groupIds.Contains(u.Id) && u.UserType == UserType.Group && u.IsActive && u.Role == UserRole.Admin, ct)
-                    .ConfigureAwait(false);
-                if (adminViaGroup)
-                    role = UserRole.Admin;
-            }
-        }
-
+        var role = check.Role;
         var roleClaims = principal.FindAll(ClaimTypes.Role).ToList();
         if (roleClaims.Count == 1 && roleClaims[0].Value == role.ToString())
             return;

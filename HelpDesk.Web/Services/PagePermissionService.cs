@@ -41,9 +41,13 @@ public class PagePermissionService : IPagePermissionService
     {
         await using var db = await _factory.CreateDbContextAsync().ConfigureAwait(false);
 
-        // Check effective role (user + groups) - Admin gets full access
-        var effectiveRole = await GetEffectiveUserRoleAsync(db, userId, groupIds).ConfigureAwait(false);
-        if (effectiveRole == UserRole.Admin)
+        // A deactivated or deleted account has no rights, even on a page it still has open.
+        if (await GetActiveAccountAsync(db, userId, groupIds).ConfigureAwait(false) is not { } account)
+            return new PagePermissions();
+        groupIds = account.GroupIds;
+
+        // Admin (own role or an Admin Windows group) gets full access
+        if (account.Role == UserRole.Admin)
         {
             return new PagePermissions
             {
@@ -112,9 +116,12 @@ public class PagePermissionService : IPagePermissionService
 
         var windowsGroupUserIds = GetUserHelpdeskGroupIds();
 
-        // Check effective role (user + groups) - Admin gets full access
-        var effectiveRole = await GetEffectiveUserRoleAsync(db, userId, windowsGroupUserIds).ConfigureAwait(false);
-        if (effectiveRole == UserRole.Admin)
+        if (await GetActiveAccountAsync(db, userId, windowsGroupUserIds).ConfigureAwait(false) is not { } account)
+            return pageIdList.Distinct().ToDictionary(id => id, _ => new PagePermissions());
+        windowsGroupUserIds = account.GroupIds;
+
+        // Admin (own role or an Admin Windows group) gets full access
+        if (account.Role == UserRole.Admin)
         {
             foreach (var pageId in pageIdList)
             {
@@ -134,7 +141,7 @@ public class PagePermissionService : IPagePermissionService
 
         // Get pages user has access to (via any desk group linked to the person or their Windows groups)
         var accessiblePages = await db.Pages.AsNoTracking()
-            .Where(p => pageIdList.Contains(p.Id) && p.IsActive)
+            .Where(p => pageIdList.Contains(p.Id) && p.IsActive && p.DeskApplication.IsActive)
             .Where(p => p.DeskApplication.ApplicationGroups.Any(ag => deskGroupIds.Contains(ag.DeskGroupId)))
             .Select(p => p.Id)
             .ToListAsync()
@@ -322,34 +329,24 @@ public class PagePermissionService : IPagePermissionService
     }
 
     /// <summary>
-    /// Get effective role considering both user role and group roles (highest wins).
+    /// Active accounts behind a sign-in: the effective role (highest of the user's own and their Windows groups)
+    /// and the Windows groups that are still active. Null when the user's own account is missing or deactivated.
     /// </summary>
-    private static async Task<UserRole> GetEffectiveUserRoleAsync(HelpDeskDbContext db, int userId, List<int> groupIds)
+    private static async Task<(UserRole Role, List<int> GroupIds)?> GetActiveAccountAsync(HelpDeskDbContext db, int userId, List<int> groupIds)
     {
-        // Get user's role
-        var user = await db.Users.AsNoTracking()
-            .Where(u => u.Id == userId)
-            .Select(u => new { u.Role })
-            .FirstOrDefaultAsync()
+        var accounts = await db.Users.AsNoTracking()
+            .Where(u => u.IsActive && (u.Id == userId || groupIds.Contains(u.Id)))
+            .Select(u => new { u.Id, u.Role, u.UserType })
+            .ToListAsync()
             .ConfigureAwait(false);
 
-        var effectiveRole = user?.Role ?? UserRole.User;
+        var own = accounts.Find(a => a.Id == userId);
+        if (own is null)
+            return null;
 
-        // Check if user is in any groups with higher roles
-        if (groupIds.Any())
-        {
-            var groupRoles = await db.Users.AsNoTracking()
-                .Where(u => groupIds.Contains(u.Id) && u.UserType == UserType.Group)
-                .Select(u => u.Role)
-                .ToListAsync()
-                .ConfigureAwait(false);
-
-            // Take the highest role (Admin > User)
-            if (groupRoles.Contains(UserRole.Admin))
-                effectiveRole = UserRole.Admin;
-        }
-
-        return effectiveRole;
+        var groups = accounts.FindAll(a => a.UserType == UserType.Group && groupIds.Contains(a.Id));
+        var isAdmin = own.Role == UserRole.Admin || groups.Exists(g => g.Role == UserRole.Admin);
+        return (isAdmin ? UserRole.Admin : UserRole.User, groups.ConvertAll(g => g.Id));
     }
 
     private static async Task<bool> HasGroupAccessToPageAsync(HelpDeskDbContext db, int userId, List<int> windowsGroupUserIds, int pageId)
@@ -358,7 +355,7 @@ public class PagePermissionService : IPagePermissionService
             .ConfigureAwait(false);
 
         return await db.Pages.AsNoTracking()
-            .Where(p => p.Id == pageId && p.IsActive)
+            .Where(p => p.Id == pageId && p.IsActive && p.DeskApplication.IsActive)
             .Where(p => p.DeskApplication.ApplicationGroups.Any(ag => deskGroupIds.Contains(ag.DeskGroupId)))
             .AnyAsync()
             .ConfigureAwait(false);

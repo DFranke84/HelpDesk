@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using static HelpDesk.Tests.Infrastructure.AppFixture;
 
@@ -143,14 +144,14 @@ public sealed class ClickThroughRegressionTests
 
     // ── Groups screen ───────────────────────────────────────────────
 
-    private sealed class FixedAuthState : AuthenticationStateProvider
+    internal sealed class FixedAuthState : AuthenticationStateProvider
     {
         private readonly ClaimsPrincipal _user;
         public FixedAuthState(ClaimsPrincipal user) => _user = user;
         public override Task<AuthenticationState> GetAuthenticationStateAsync() => Task.FromResult(new AuthenticationState(_user));
     }
 
-    private Bunit.TestContext AdminContext()
+    internal static Bunit.TestContext AdminContext(AppFixture _fx)
     {
         var ctx = new Bunit.TestContext();
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
@@ -161,7 +162,10 @@ public sealed class ClickThroughRegressionTests
         ctx.Services.AddSingleton<IUserValidationService, UserValidationService>();
         ctx.Services.AddSingleton(new PasswordHasher<User>());
         ctx.Services.AddSingleton<AuthenticationStateProvider>(
-            new FixedAuthState(HelpDesk.Tests.Services.Principals.For(_fx.Admin1.Id, UserRole.Admin)));
+            new FixedAuthState(HelpDesk.Tests.Services.Principals.SignedIn(_fx.Admin1)));
+        ctx.Services.AddSingleton(new SessionRevocationStore(new MemoryCache(new MemoryCacheOptions())));
+        ctx.Services.AddSingleton<SessionChecker>();
+        ctx.Services.AddScoped<AdminSaver>();
         return ctx;
     }
 
@@ -173,7 +177,7 @@ public sealed class ClickThroughRegressionTests
         var member = await _fx.AddUserAsync(Unique());
         await _fx.AddToGroupAsync(member.Id, group.Id);
 
-        using var ctx = AdminContext();
+        using var ctx = AdminContext(_fx);
         var cut = ctx.RenderComponent<AdminGroups>();
         await cut.InvokeAsync(() => cut.Instance.PromptDelete(group.Id));
 
@@ -190,7 +194,7 @@ public sealed class ClickThroughRegressionTests
     {
         var (_, group, _) = await _fx.AddAppAsync();
 
-        using var ctx = AdminContext();
+        using var ctx = AdminContext(_fx);
         var cut = ctx.RenderComponent<AdminGroups>();
         await cut.Find("button.hd-btn.primary").ClickAsync(new MouseEventArgs()); // Add
         cut.Find("div.hd-modal input.hd-input").Input(group.Name);
@@ -206,7 +210,7 @@ public sealed class ClickThroughRegressionTests
     {
         var (app, _, _) = await _fx.AddAppAsync();
 
-        using var ctx = AdminContext();
+        using var ctx = AdminContext(_fx);
         var cut = ctx.RenderComponent<AdminApplications>();
         await cut.Find("button.hd-btn.primary").ClickAsync(new MouseEventArgs()); // Add
         cut.Find("div.hd-modal input.hd-input").Input(app.Name);
@@ -227,7 +231,7 @@ public sealed class ClickThroughRegressionTests
         await db.SaveChangesAsync();
         try
         {
-            using var ctx = AdminContext();
+            using var ctx = AdminContext(_fx);
             ctx.Services.AddSingleton<AuthenticationStateProvider>(
                 new FixedAuthState(HelpDesk.Tests.Services.Principals.For(_fx.Editor.Id, UserRole.Admin))); // someone else is clicking
             var cut = ctx.RenderComponent<AdminUsers>();

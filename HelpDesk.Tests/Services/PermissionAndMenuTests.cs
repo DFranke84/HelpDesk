@@ -33,6 +33,10 @@ internal static class Principals
         return new ClaimsPrincipal(new ClaimsIdentity(claims, "Cookies"));
     }
 
+    /// <summary>The principal a real forms sign-in produces for this account.</summary>
+    public static ClaimsPrincipal SignedIn(User user) =>
+        new(new ClaimsIdentity(CookieAuthClaims.BuildForFormsUser(user), "Cookies"));
+
     public static IHttpContextAccessor Accessor(ClaimsPrincipal? user) =>
         new HttpContextAccessor { HttpContext = user is null ? null : new DefaultHttpContext { User = user } };
 }

@@ -17,6 +17,7 @@
 @inject IMenuRefreshNotifier MenuRefresh
 
 @inject IStatusBarService StatusBar
+@inject AdminSaver Saver
 
 @inject IJSRuntime JS
 
@@ -187,7 +188,7 @@
             return;
 
         db.Applications.Remove(row);
-        if (!await db.TrySaveChangesAsync(JS))
+        if (!await Saver.TrySaveAsync(db))
             return;
         if (_editingId == id)
         {
@@ -289,7 +290,7 @@
             });
         }
 
-        if (!await db.TrySaveChangesAsync(JS))
+        if (!await Saver.TrySaveAsync(db))
             return;
         _modalOpen = false;
         ResetEmpty();

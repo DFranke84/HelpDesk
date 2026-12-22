@@ -1,4 +1,6 @@
 using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using HelpDesk.Models;
 using HelpDesk.Web.Models;
@@ -78,10 +80,19 @@ public static class CookieAuthClaims
             new(ClaimTypes.Role, user.Role.ToString()),
             new(AuthClaims.SessionKind, sessionKind),
             new(AuthClaims.LoginId, user.LoginId),
+            new(AuthClaims.PasswordStamp, PasswordStamp(user.PasswordHash)),
             new(AuthClaims.UserType, user.UserType.ToString())
         };
         if (user.MustChangePassword)
             claims.Add(new Claim(AuthClaims.MustChangePassword, "true"));
         return claims;
     }
+
+    /// <summary>
+    /// One-way fingerprint of a stored password hash. It changes whenever the password is changed or reset,
+    /// and reveals nothing about the password.
+    /// </summary>
+    /// <param name="passwordHash">Stored hash; null for accounts without a password (Windows groups).</param>
+    public static string PasswordStamp(string? passwordHash) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("helpdesk-session|" + passwordHash)))[..32];
 }

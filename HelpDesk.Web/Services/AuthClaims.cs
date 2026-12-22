@@ -13,6 +13,9 @@ public static class AuthClaims
     /// <summary>Unique id of one signed-in session; lets logout end exactly that session.</summary>
     public const string SessionId = "session_id";
 
+    /// <summary>Fingerprint of the password hash at sign-in; a later password change makes older sessions invalid.</summary>
+    public const string PasswordStamp = "password_stamp";
+
     /// <summary>Value matches <c>UserType</c> on the signed-in user row (person vs Windows group).</summary>
     public const string UserType = "user_type";
 
