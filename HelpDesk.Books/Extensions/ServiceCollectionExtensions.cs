@@ -44,7 +44,9 @@ public static class WebApplicationExtensions
             FileProvider = new Microsoft.Extensions.FileProviders.EmbeddedFileProvider(
                 typeof(ServiceCollectionExtensions).Assembly,
                 "HelpDesk.Books.wwwroot"),
-            RequestPath = new Microsoft.AspNetCore.Http.PathString("/books-assets")
+            RequestPath = new Microsoft.AspNetCore.Http.PathString("/books-assets"),
+            // Browsers keep a copy but check that it is still current, so updates are picked up at once.
+            OnPrepareResponse = ctx => ctx.Context.Response.Headers["Cache-Control"] = "no-cache"
         });
 
         return app;

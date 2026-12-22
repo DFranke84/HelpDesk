@@ -141,6 +141,7 @@ public sealed class HelpDeskFactory : WebApplicationFactory<HelpDesk.Web.Control
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
+        builder.UseStaticWebAssets(); // files a published site has in wwwroot, such as Blazor's own script
         builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<IEmailSender>();

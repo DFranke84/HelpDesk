@@ -121,11 +121,11 @@ The library is designed to be customizable:
 
 ## Dependencies
 
-- .NET 8
+- .NET 10
 - ASP.NET Core 8
 - Entity Framework Core 8
-- Microsoft.EntityFrameworkCore.SqlServer 8.0.11
-- Microsoft.EntityFrameworkCore.Design 8.0.11 (for migrations)
+- Microsoft.EntityFrameworkCore.SqlServer 10.0.16
+- Microsoft.EntityFrameworkCore.Design 10.0.16 (for migrations)
 
 The library also depends on the host application providing:
 - jQuery and DataTables libraries

@@ -122,6 +122,7 @@ public sealed class AccessControlTests
     {
         var r = await _fx.NewClient().GetAsync(path);
         Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+        Assert.True(r.Headers.CacheControl?.NoCache, "Browsers must check for a newer version of " + path);
     }
 
     [Theory]

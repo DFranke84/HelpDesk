@@ -7,9 +7,8 @@
                     <p class="muted">Loading…</p>
                 </Authorizing>
                 <NotAuthorized>
-                    <LayoutView Layout="typeof(Layout.MainLayout)">
-                        <InteractiveLoginShell />
-                    </LayoutView>
+                    @* Already drawn inside DefaultLayout; adding a LayoutView here would draw the frame twice. *@
+                    <InteractiveLoginShell />
                 </NotAuthorized>
             </AuthorizeRouteView>
         </Found>

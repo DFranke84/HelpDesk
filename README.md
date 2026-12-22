@@ -1,6 +1,6 @@
 # HelpDesk
 
-A help desk **portal** built with ASP.NET Core 8 and Blazor Server. It gives an organisation one signed-in front door to its internal applications: administrators define applications and pages in a catalog, decide which groups can see them, and grant each user Create / Read / Update / Delete rights page by page.
+A help desk **portal** built with ASP.NET Core 10 and Blazor Server. It gives an organisation one signed-in front door to its internal applications: administrators define applications and pages in a catalog, decide which groups can see them, and grant each user Create / Read / Update / Delete rights page by page.
 
 It is also a working template for a modular Blazor Server line-of-business app, with forms and Windows sign-in, an audit trail, structured logging, and a sample module (**Books**) that shows how to plug in a feature with its own database.
 
@@ -44,15 +44,15 @@ It is also a working template for a modular Blazor Server line-of-business app, 
 | `HelpDesk.Logging` | Logging helpers (correlation ids, user context) on top of NLog |
 | `HelpDesk.Tests` | Automated tests (xUnit, bUnit) that run the real application |
 
-Technology: .NET 8, Blazor Server (interactive server rendering), Entity Framework Core 8 with SQL Server, cookie and Negotiate authentication, NLog, MailKit, jQuery DataTables.
+Technology: .NET 10, Blazor Server (interactive server rendering), Entity Framework Core 10 with SQL Server, cookie and Negotiate authentication, NLog, MailKit, jQuery DataTables.
 
 ## Getting started
 
 ### Prerequisites
 
-- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
+- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
 - SQL Server (any edition; LocalDB is enough for development and is required by the tests)
-- Visual Studio 2022 with IIS Express. The web project is configured for IIS in-process hosting, so run it with the **IIS Express** profile rather than `dotnet run`.
+- Visual Studio 2026 (needed for .NET 10) with IIS Express. The web project is configured for IIS in-process hosting, so run it with the **IIS Express** profile rather than `dotnet run`.
 
 ### 1. Clone and restore
 
@@ -127,7 +127,7 @@ Details and diagrams are in the [overview](Docs/HelpDesk-Functionality-Overview.
 ## Deployment (IIS)
 
 1. Publish: `dotnet publish HelpDesk.Web -c Release -o ./publish`
-2. Install the [ASP.NET Core Hosting Bundle](https://dotnet.microsoft.com/download/dotnet/8.0) on the server.
+2. Install the [ASP.NET Core Hosting Bundle](https://dotnet.microsoft.com/download/dotnet/10.0) on the server.
 3. Create an IIS site on the `publish` folder with an application pool set to **No Managed Code**.
 4. For Windows sign-in, enable both **Windows Authentication** and **Anonymous Authentication** on the site. Anonymous is needed for the sign-in page; the application itself decides who is signed in.
 5. Supply settings through environment variables or `appsettings.Production.json`. Never deploy development secrets.

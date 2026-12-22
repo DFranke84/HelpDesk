@@ -290,7 +290,9 @@ public sealed class HelpDeskDbContext : DbContext
 
         modelBuilder.Entity<DeskPage>(e =>
         {
-            e.ToTable("Pages");
+            // Separators have no route or URL.
+            e.ToTable("Pages", t => t.HasCheckConstraint("CK_Pages_Separator_NoNavigation",
+                "([PageType] = 0) OR ([Route] IS NULL AND [Url] IS NULL)"));
             e.Property(x => x.Name).HasMaxLength(200);
             e.Property(x => x.Route).HasMaxLength(500);
             e.Property(x => x.SeparatorText).HasMaxLength(200);
@@ -299,10 +301,6 @@ public sealed class HelpDeskDbContext : DbContext
                 .WithMany()
                 .HasForeignKey(x => x.DeskApplicationId)
                 .OnDelete(DeleteBehavior.Cascade);
-            
-            // Add check constraint to ensure separators don't have routes/URLs
-            e.HasCheckConstraint("CK_Pages_Separator_NoNavigation", 
-                "([PageType] = 0) OR ([Route] IS NULL AND [Url] IS NULL)");
         });
 
         modelBuilder.Entity<DeskGroup>(e =>

@@ -169,7 +169,12 @@ app.Use(async (context, next) =>
     headers["Content-Security-Policy"] = "frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'";
     await next();
 });
-app.UseStaticFiles();
+// "no-cache" = keep a copy but ask whether it is still current. Otherwise browsers go on using old scripts after an
+// update, including Blazor's own script, which must match the server's version.
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = ctx => ctx.Context.Response.Headers.CacheControl = "no-cache"
+});
 // A page address that matches nothing would otherwise be a blank 404. Send browsers to a friendly page;
 // API calls, framework paths and file requests keep their plain 404.
 app.Use(async (context, next) =>
