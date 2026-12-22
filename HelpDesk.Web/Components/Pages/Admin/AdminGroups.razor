@@ -66,6 +66,7 @@
 
     private DotNetObjectReference<AdminGroups>? _interop;
     private int? _editingId;
+    private byte[]? _rowVersion; // as loaded; the save is refused if someone else changed the row since
     private bool _modalOpen;
     private string _name = "";
     private string? _desc;
@@ -98,6 +99,7 @@
     private void ResetEmpty()
     {
         _editingId = null;
+        _rowVersion = null;
         _name = "";
         _desc = "";
     }
@@ -121,6 +123,7 @@
             return;
         }
         _editingId = g.Id;
+        _rowVersion = g.RowVersion;
         _name = g.Name;
         _desc = g.Description;
         _modalOpen = true;
@@ -226,6 +229,7 @@
             g.Name = nameNorm;
             g.Description = _desc;
             g.UpdatedAt = DateTime.UtcNow;
+            db.Entry(g).Property(x => x.RowVersion).OriginalValue = _rowVersion;
         }
         else
         {

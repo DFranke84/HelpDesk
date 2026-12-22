@@ -64,7 +64,7 @@
 @code {
     private bool _accountMenuOpen;
     private DotNetObjectReference<MainLayout>? _idleRef;
-    private bool _disposed;
+
 
     protected override void OnInitialized()
     {
@@ -81,7 +81,7 @@
         {
             _idleRef = DotNetObjectReference.Create(this);
             var baseUri = Nav.BaseUri.TrimEnd('/');
-            await JS.InvokeVoidAsync("helpdeskIdle.start", _idleRef, $"{baseUri}/api/account/logout");
+            await JS.InvokeVoidAsync("helpdeskIdle.start", _idleRef, $"{baseUri}/api/account/logout", $"{baseUri}/api/account/session/ping");
         }
         catch (Microsoft.JSInterop.JSDisconnectedException) { }
         catch (InvalidOperationException) { }
@@ -127,7 +127,7 @@
 
     public async ValueTask DisposeAsync()
     {
-        _disposed = true;
+
         StatusBar.Changed -= OnStatusBarChanged;
         Nav.LocationChanged -= OnNavigationLocationChanged;
         try { await JS.InvokeVoidAsync("helpdeskIdle.stop"); }

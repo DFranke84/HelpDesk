@@ -16,6 +16,7 @@ using Microsoft.AspNetCore.Authentication.Negotiate;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Server;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -55,6 +56,17 @@ builder.Services.AddScoped<PasswordResetService>();
 builder.Services.AddScoped<IEmailSender, EmailSender>();
 builder.Services.AddSingleton<PasswordHasher<User>>();
 builder.Services.AddSingleton<LoginRateLimiter>();
+builder.Services.AddHostedService<DataRetentionService>();
+
+// Keys that protect sign-in cookies. Without a fixed folder, IIS may discard them on restart and sign everyone out.
+var dataProtection = builder.Services.AddDataProtection().SetApplicationName("HelpDesk");
+var keyFolder = builder.Configuration["App:KeyFolder"];
+if (!string.IsNullOrWhiteSpace(keyFolder))
+{
+    dataProtection.PersistKeysToFileSystem(new DirectoryInfo(keyFolder));
+    if (OperatingSystem.IsWindows())
+        dataProtection.ProtectKeysWithDpapi(protectToLocalMachine: true);
+}
 
 var helpDeskCs = builder.Configuration.GetConnectionString("HelpDesk")
     ?? throw new InvalidOperationException("Connection string 'HelpDesk' is not configured.");

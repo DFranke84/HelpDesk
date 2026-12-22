@@ -87,7 +87,8 @@ flowchart TD
 
 Points worth knowing:
 
-- **Session re-check.** On every request the cookie's account is looked up. If the account was deleted or deactivated, or the session was logged out, the cookie is rejected. If the role changed, the cookie is updated.
+- **Session re-check.** On every request the cookie's account is looked up. If the account was deleted or deactivated, its password was changed, or the session was logged out, the cookie is rejected. If the role changed, the cookie is updated.
+- **Open pages.** A Blazor page that stays open sends no page requests, so it repeats the same check every minute and signs itself out when the answer changes. Administrator screens also check at the moment of saving.
 - **A Windows identity alone is not a session.** Under IIS a request can arrive already identified as a Windows account. Until the application has matched it to a Help Desk account and issued its own cookie, the request is treated as anonymous.
 
 ## 5. Signing in
@@ -184,12 +185,12 @@ sequenceDiagram
 | Change history | The audit trail, with before/after values |
 | NLog | Log viewer with level and category filters |
 
-Safeguards: you cannot delete your own account, the last active administrator cannot be deleted, deactivated or demoted, and names of groups, applications and login IDs must be unique.
+Safeguards: an edit is refused if someone else changed the same record in the meantime (users, groups, applications and pages), you cannot delete your own account, the last active administrator cannot be deleted, deactivated or demoted, and names of groups, applications and login IDs must be unique.
 
 ## 9. Audit trail and logging
 
-- **Audit trail.** When `HelpDeskDbContext` saves, it records each inserted, changed or deleted user, group, application, page, link and permission in `EntityChangeHistory`, with the acting user and JSON before/after values. Password hashes and reset tokens are excluded.
-- **Logging.** NLog writes to rolling files and to the `NLOG` table, and can email alerts. Each request carries a correlation id, so all entries for one request can be found together. The log viewer shows the server's local time.
+- **Audit trail.** The change and its history are saved in one transaction: neither is kept without the other. When `HelpDeskDbContext` saves, it records each inserted, changed or deleted user, group, application, page, link and permission in `EntityChangeHistory`, with the acting user and JSON before/after values. Password hashes and reset tokens are excluded.
+- **Logging.** NLog writes to rolling files and to the `NLOG` table, and can email alerts. Each request carries a correlation id, so all entries for one request can be found together. The log viewer shows the server's local time. Once a day, log entries older than `App:LogRetentionDays` (90) and expired reset tokens are removed; the audit trail is kept unless `App:ChangeHistoryRetentionDays` is set.
 
 ## 10. Modules
 
@@ -206,7 +207,7 @@ To start a new module, see [Creating a module](../HelpDesk.Models/Scripts/README
 | Area | Measure |
 |---|---|
 | Transport | HTTPS only; HSTS outside development |
-| Session | `Secure`, `HttpOnly` cookie; 60-minute sliding expiry; re-validated on every request; logged-out sessions refused |
+| Session | `Secure`, `HttpOnly` cookie; 60-minute sliding expiry, kept alive while the user is active; re-validated on every request and every minute on open pages; logged-out sessions, and sessions older than the last password change, refused |
 | Passwords | Stored as salted hashes (ASP.NET Core Identity hasher); minimum 8 characters; forced change at first sign-in |
 | Brute force | Lockout after 5 failed sign-ins, or 5 wrong current passwords, in 15 minutes |
 | Reset | Random 256-bit one-time tokens, stored hashed, short-lived; 3 emails per account per 15 minutes |

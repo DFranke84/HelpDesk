@@ -113,7 +113,9 @@ The suite starts the real application in memory against two throwaway LocalDB da
 ## Security model in brief
 
 - Every route requires a signed-in user unless explicitly marked anonymous. Admin pages and admin data require the `Admin` role.
-- The session cookie is `Secure`, `HttpOnly`, and re-checked on every request: deleting, deactivating or demoting an account takes effect on its next request, and a logged-out session cannot be replayed.
+- The session cookie is `Secure`, `HttpOnly`, and re-checked on every request: deleting, deactivating or demoting an account takes effect on its next request, and a logged-out session cannot be replayed. Pages left open are re-checked every minute, and administrator saves are checked at the moment they happen.
+- Changing or resetting a password ends every other session of that account.
+- Deactivating a page or an application blocks access to it, not just its menu entry.
 - Permissions are read fresh from the database on every check, so revoking access is immediate.
 - HTTPS only. Baseline security headers are sent on every response.
 - JSON endpoints require an `X-Requested-With` header (cross-site request forgery defence).
@@ -144,6 +146,8 @@ Details and diagrams are in the [overview](Docs/HelpDesk-Functionality-Overview.
 - [ ] `App:BaseUrl` is the public address (used in password-reset emails when `AllowedHosts` is `*`)
 - [ ] `App:InitialAdminPassword` changed, and the administrator has signed in and set a new password
 - [ ] `App:DbInit` decided: `true` to migrate at start-up, or apply migrations yourself
+- [ ] `App:KeyFolder` set to a folder outside the site that the application pool can write to, for example `C:\HelpDeskKeys`. Without it, an application pool restart can sign everyone out
+- [ ] `App:LogRetentionDays` suits you: older log entries are deleted from the database once a day
 - [ ] Mail settings tested
 - [ ] NLog file path and database target are valid on the server
 - [ ] If the grid scripts in `wwwroot/js` change, bump their `?v=` value in `Components/App.razor` so browsers reload them
@@ -162,6 +166,10 @@ Settings under `App` in `appsettings.json`:
 | `WindowsAutoLoginChallenge` | `true` | Offer Windows sign-in to browsers on page loads |
 | `SuppressWindowsAutoLoginMinutes` | `1` | After a manual sign-out, how long to hold off automatic Windows sign-in |
 | `EnableWindowsGroupIntegration` | `true` | Map Windows groups to Help Desk group accounts |
+| `OpenPageRecheckSeconds` | `60` | How often a page that stays open re-checks that its user may still be signed in |
+| `KeyFolder` | empty | Folder for the keys that protect sign-in cookies (see the production checklist) |
+| `LogRetentionDays` | `90` | Days to keep log entries in the database (`0` = forever) |
+| `ChangeHistoryRetentionDays` | `0` | Days to keep the audit trail (`0` = forever) |
 | `LoginRateLimit:MaxAttempts` | `5` | Failed attempts before lockout |
 | `LoginRateLimit:WindowMinutes` | `15` | Lockout window |
 

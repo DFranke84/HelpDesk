@@ -222,6 +222,7 @@
     private DotNetObjectReference<AdminUsers>? _interop;
 
     private int? _editingUserId;
+    private byte[]? _rowVersion; // as loaded; the save is refused if someone else changed the row since
 
     private bool _modalOpen;
 
@@ -304,6 +305,7 @@
     {
 
         _editingUserId = null;
+        _rowVersion = null;
 
         _userType = UserType.User;
 
@@ -400,6 +402,7 @@
         }
 
         _editingUserId = u.Id;
+        _rowVersion = u.RowVersion;
 
         _userType = u.UserType;
 
@@ -739,6 +742,7 @@
             u.IsActive = _active;
 
             u.UpdatedAt = DateTime.UtcNow;
+            db.Entry(u).Property(x => x.RowVersion).OriginalValue = _rowVersion;
 
             if (_userType == UserType.User && !string.IsNullOrWhiteSpace(_password))
 

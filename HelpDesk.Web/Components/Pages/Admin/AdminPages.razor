@@ -147,6 +147,7 @@
     private DotNetObjectReference<AdminPages>? _interop;
     private List<DeskApplication> _apps = new();
     private int? _editingId;
+    private byte[]? _rowVersion; // as loaded; the save is refused if someone else changed the row since
     private bool _modalOpen;
     private int _appId;
     private string _name = "";
@@ -199,6 +200,7 @@
     private void ResetEmpty()
     {
         _editingId = null;
+        _rowVersion = null;
         _appId = _apps.Count > 0 ? _apps[0].Id : 0;
         _name = "";
         _route = "";
@@ -234,6 +236,7 @@
             return;
         }
         _editingId = p.Id;
+        _rowVersion = p.RowVersion;
         _appId = p.DeskApplicationId;
         _name = p.Name;
         _route = p.Route ?? "";
@@ -395,6 +398,7 @@
             p.PageType = _pageType;
             p.SeparatorText = string.IsNullOrWhiteSpace(_separatorText) ? null : _separatorText.Trim();
             p.UpdatedAt = DateTime.UtcNow;
+            db.Entry(p).Property(x => x.RowVersion).OriginalValue = _rowVersion;
         }
         else
         {

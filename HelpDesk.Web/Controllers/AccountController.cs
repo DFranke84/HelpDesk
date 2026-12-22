@@ -120,23 +120,8 @@ public class AccountController : ControllerBase
             return Unauthorized(new { error = $"Too many failed attempts. Try again in {minutes} minute(s)." });
         }
 
-        var user = await _db.Users.FirstOrDefaultAsync(
-                u => u.LoginId.ToLower() == loginId.ToLower() && u.IsActive && u.UserType == UserType.User, ct)
-            .ConfigureAwait(false);
+        var user = await FindByCredentialsAsync(loginId, req.Password, ct).ConfigureAwait(false);
         if (user is null)
-        {
-            _rateLimiter.RecordFailure(rateLimitKey);
-            return Unauthorized();
-        }
-
-        if (string.IsNullOrEmpty(user.PasswordHash))
-        {
-            _rateLimiter.RecordFailure(rateLimitKey);
-            return Unauthorized();
-        }
-
-        var verify = _hasher.VerifyHashedPassword(user, user.PasswordHash, req.Password);
-        if (verify == PasswordVerificationResult.Failed)
         {
             _rateLimiter.RecordFailure(rateLimitKey);
             return Unauthorized();
@@ -194,23 +179,8 @@ public class AccountController : ControllerBase
         if (_rateLimiter.IsBlocked(rateLimitKey, out _))
             return Redirect("/login?loginError=locked");
 
-        var user = await _db.Users.FirstOrDefaultAsync(
-                u => u.LoginId.ToLower() == normalized.ToLower() && u.IsActive && u.UserType == UserType.User, ct)
-            .ConfigureAwait(false);
+        var user = await FindByCredentialsAsync(normalized, password, ct).ConfigureAwait(false);
         if (user is null)
-        {
-            _rateLimiter.RecordFailure(rateLimitKey);
-            return Redirect("/login?loginError=invalid");
-        }
-
-        if (string.IsNullOrEmpty(user.PasswordHash))
-        {
-            _rateLimiter.RecordFailure(rateLimitKey);
-            return Redirect("/login?loginError=invalid");
-        }
-
-        var verify = _hasher.VerifyHashedPassword(user, user.PasswordHash, password);
-        if (verify == PasswordVerificationResult.Failed)
         {
             _rateLimiter.RecordFailure(rateLimitKey);
             return Redirect("/login?loginError=invalid");
@@ -383,6 +353,24 @@ public class AccountController : ControllerBase
         }
 
         return Ok();
+    }
+
+    /// <summary>Hash of a random value, checked when there is no real one so that both cases take the same time.</summary>
+    private static readonly string PlaceholderHash = new PasswordHasher<User>().HashPassword(new User(), Guid.NewGuid().ToString());
+
+    /// <summary>
+    /// The active person with this login ID and password, or null. Does the same amount of work whether or not the
+    /// login ID exists: otherwise the response time would reveal which login IDs are real.
+    /// </summary>
+    private async Task<User?> FindByCredentialsAsync(string loginId, string password, CancellationToken ct)
+    {
+        var user = await _db.Users.FirstOrDefaultAsync(
+                u => u.LoginId.ToLower() == loginId.ToLower() && u.IsActive && u.UserType == UserType.User, ct)
+            .ConfigureAwait(false);
+
+        var hasPassword = !string.IsNullOrEmpty(user?.PasswordHash);
+        var verify = _hasher.VerifyHashedPassword(user ?? new User(), hasPassword ? user!.PasswordHash! : PlaceholderHash, password);
+        return hasPassword && verify != PasswordVerificationResult.Failed ? user : null;
     }
 
     private void ClearSuppressWindowsAutoLoginCookie() =>

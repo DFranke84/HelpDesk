@@ -95,6 +95,7 @@
     private DotNetObjectReference<AdminApplications>? _interop;
 
     private int? _editingId;
+    private byte[]? _rowVersion; // as loaded; the save is refused if someone else changed the row since
     private bool _modalOpen;
     private string _name = "";
     private string? _desc;
@@ -131,6 +132,7 @@
     private void ResetEmpty()
     {
         _editingId = null;
+        _rowVersion = null;
         _name = "";
         _desc = "";
         _displayOrder = 0;
@@ -158,6 +160,7 @@
             return;
         }
         _editingId = a.Id;
+        _rowVersion = a.RowVersion;
         _name = a.Name;
         _desc = a.Description;
         _displayOrder = a.DisplayOrder;
@@ -275,6 +278,7 @@
             a.ExternalConnectionStringName = string.IsNullOrWhiteSpace(_conn) ? null : _conn.Trim();
             a.IsActive = _active;
             a.UpdatedAt = DateTime.UtcNow;
+            db.Entry(a).Property(x => x.RowVersion).OriginalValue = _rowVersion;
         }
         else
         {

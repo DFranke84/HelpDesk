@@ -46,23 +46,32 @@ public sealed class HelpDeskDbContext : DbContext
         if (pending.Count == 0)
             return base.SaveChanges(acceptAllChangesOnSuccess);
 
-        var n = base.SaveChanges(acceptAllChangesOnSuccess);
-
+        // The change and its history are saved together or not at all.
+        using var tx = Database.CurrentTransaction is null ? Database.BeginTransaction() : null;
         try
         {
-            foreach (var (row, entry) in pending)
-            {
-                row.EntityId = ResolveEntityId(entry);
-                EntityChangeHistories.Add(row);
-            }
-            base.SaveChanges(acceptAllChangesOnSuccess);
+            var n = base.SaveChanges(acceptAllChangesOnSuccess: true);
+            AddHistories(pending);
+            base.SaveChanges(acceptAllChangesOnSuccess: true);
+            tx?.Commit();
+            return n;
         }
-        catch (Exception ex)
+        catch
         {
-            System.Diagnostics.Debug.WriteLine($"Audit trail save failed: {ex.Message}");
+            // Undone in the database, so nothing tracked here can be trusted any more.
+            ChangeTracker.Clear();
+            throw;
         }
+    }
 
-        return n;
+    /// <summary>Queue the history rows. Done after the first save because new rows only get their id then.</summary>
+    private void AddHistories(List<(EntityChangeHistory Row, EntityEntry Entry)> pending)
+    {
+        foreach (var (row, entry) in pending)
+        {
+            row.EntityId = ResolveEntityId(entry);
+            EntityChangeHistories.Add(row);
+        }
     }
 
     /// <summary>
@@ -77,23 +86,25 @@ public sealed class HelpDeskDbContext : DbContext
         if (pending.Count == 0)
             return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken).ConfigureAwait(false);
 
-        var n = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken).ConfigureAwait(false);
-
+        // The change and its history are saved together or not at all.
+        await using var tx = Database.CurrentTransaction is null
+            ? await Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false)
+            : null;
         try
         {
-            foreach (var (row, entry) in pending)
-            {
-                row.EntityId = ResolveEntityId(entry);
-                EntityChangeHistories.Add(row);
-            }
-            await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken).ConfigureAwait(false);
+            var n = await base.SaveChangesAsync(acceptAllChangesOnSuccess: true, cancellationToken).ConfigureAwait(false);
+            AddHistories(pending);
+            await base.SaveChangesAsync(acceptAllChangesOnSuccess: true, cancellationToken).ConfigureAwait(false);
+            if (tx is not null)
+                await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+            return n;
         }
-        catch (Exception ex)
+        catch
         {
-            System.Diagnostics.Debug.WriteLine($"Audit trail save failed: {ex.Message}");
+            // Undone in the database, so nothing tracked here can be trusted any more.
+            ChangeTracker.Clear();
+            throw;
         }
-
-        return n;
     }
 
     private List<(EntityChangeHistory Row, EntityEntry Entry)> BuildPendingHistories()
@@ -328,21 +339,6 @@ public sealed class HelpDeskDbContext : DbContext
             e.HasOne(x => x.Group)
                 .WithMany(g => g.UserGroups)
                 .HasForeignKey(x => x.GroupId)
-                .OnDelete(DeleteBehavior.Cascade);
-        });
-
-        modelBuilder.Entity<UserPagePermission>(e =>
-        {
-            e.ToTable("UserPagePermissions");
-            e.HasKey(x => new { x.UserId, x.PageId });
-            e.Property(x => x.RowVersion).IsRowVersion();
-            e.HasOne(x => x.User)
-                .WithMany()
-                .HasForeignKey(x => x.UserId)
-                .OnDelete(DeleteBehavior.Cascade);
-            e.HasOne(x => x.DeskPage)
-                .WithMany()
-                .HasForeignKey(x => x.PageId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
